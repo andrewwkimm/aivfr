@@ -21,6 +21,6 @@ mitate starts the user's ComfyUI installation as a child process, sends it workf
 ## Consequences
 
 - mitate's own environment has no PyTorch, so it installs in seconds and its tests run without a graphics card.
-- Setup has a manual part: installing ComfyUI and downloading the models.
-- A ComfyUI release that renames a node or changes an input breaks mitate at run time, not at install time. `mitate/workflow.py` is the one place that names nodes.
+- Setup has a second step, `mitate setup`, which installs ComfyUI in an environment of its own and downloads the models.
+- A ComfyUI release that renames a node or changes an input breaks mitate at run time, not at install time, so `mitate setup` installs one pinned release. `mitate/workflow.py` is the one place that names nodes.
 - Stopping the server process is the way to free the graphics card, and it also recovers from a server that has crashed.
