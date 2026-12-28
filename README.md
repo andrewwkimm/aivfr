@@ -1,10 +1,10 @@
 # mitate
 
-Mitate (見立て) is a local AI virtual fitting room. Give it a photo of yourself and an outfit, and it makes pictures of you wearing it. Nothing leaves your machine.
+Mitate (見立て) is a local AI virtual fitting room where you can
 
 ## Requirements
 
-- An NVIDIA graphics card with 12 GB of memory
+- An NVIDIA graphics card with at least 12 GB of memory
 - 25 GB of free disk space
 - [uv](https://docs.astral.sh/uv/) and git
 
@@ -17,16 +17,15 @@ make setup
 mitate web
 ```
 
-`make setup` installs the `mitate` command and [ComfyUI](https://github.com/comfyanonymous/ComfyUI), then downloads 18 GB of models. If a download is cut off, run it again and it continues.
+`make setup` installs the `mitate` command and [ComfyUI](https://github.com/comfyanonymous/ComfyUI).
 
-In the web app, drag in a photo of yourself, add an outfit, and press Generate. A picture takes up to two minutes, and the first takes longer while the models load.
+In the web app, simply drag in a photo of yourself, add an outfit, then press Generate. You can optionally add in extra prompts and/or pictures for body type and facial expressions.
 
-The command line does the same:
+This can also be done via CLI:
 
 ```sh
-mitate fit me.jpg "white linen shirt, tan shorts, flat brown sandals"
-mitate fit me.jpg "black heels" --outfit dress.jpg --where "a rooftop bar"
-mitate fit --help
+mitate fit me.jpg "white linen shirt, tan shorts, brown boots"
+mitate fit me.jpg "black heels" --outfit dress.jpg --where "beach"
 ```
 
 ### Getting good pictures
@@ -44,16 +43,3 @@ mitate fit --help
 | Pictures | `~/Pictures/mitate` |
 | ComfyUI and the models | `~/.local/share/mitate/comfyui` |
 | ComfyUI's log | `~/.local/state/mitate/comfyui.log` |
-
-A folder in the gallery is a folder in `~/Pictures/mitate`, so you can also sort pictures in your file manager.
-
-The models are Qwen-Image-2.1, licensed for research and non-commercial use.
-
-## Development
-
-```sh
-make ci     # format, lint, type-check and test
-make dist   # build the wheel and check that it works once installed
-```
-
-The tests need neither ComfyUI nor a graphics card.
