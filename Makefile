@@ -31,7 +31,8 @@ type-check:
 dist:
 	rm -rf dist
 	uv build --wheel
-	uv run --isolated --with $$(find dist -type f -name '*.whl') python -c "import mitate"
+	cd "$$(mktemp -d)" && uv run --isolated --no-project --with $(CURDIR)/dist/*.whl \
+		python -c "import pathlib, mitate.web.app as app; origin = pathlib.Path(app.__file__); assert 'site-packages' in origin.parts, origin; assert (origin.parent / 'static' / 'index.html').is_file(), 'The page is missing from the wheel.'"
 
 ################################################################################
 

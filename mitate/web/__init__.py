@@ -1,0 +1,1 @@
+"""The mitate web app."""

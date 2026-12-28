@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>mitate</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='16' fill='%23a8456a'/%3E%3Ctext x='16' y='22' font-family='sans-serif' font-size='18' font-weight='700' text-anchor='middle' fill='white'%3Em%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="top">
+    <h1 class="logo">mitate <span lang="ja">見立て</span></h1>
+    <nav class="tabs" aria-label="Pages">
+      <a href="#tryon" data-page="tryon">Try on</a>
+      <a href="#gallery" data-page="gallery">Gallery</a>
+    </nav>
+  </header>
+
+  <main id="tryon" class="page workbench">
+    <form id="form" class="inputs" novalidate>
+      <section class="card">
+        <h2>You</h2>
+        <div class="drop" data-field="person" data-prompt="Drag a photo of yourself here"></div>
+      </section>
+
+      <section class="card">
+        <h2>Outfit</h2>
+        <div class="drop" data-field="outfit_photo" data-cut="outfit_top_cut"
+             data-prompt="Drag a photo of the outfit here" data-optional></div>
+        <textarea name="outfit_words" rows="2" aria-label="Outfit in words"
+                  placeholder="Describe it, or add to the photo. Include shoes, for example: black flats"></textarea>
+      </section>
+
+      <section class="card">
+        <h2>Where <span class="optional">optional</span></h2>
+        <input type="text" name="setting" aria-label="Where" placeholder="Same place as your photo">
+        <p class="hint">Sets the place of the new photo.</p>
+      </section>
+
+      <section class="card">
+        <h2>Body</h2>
+        <div class="segmented" role="radiogroup" aria-label="Body">
+          <label><input type="radio" name="body_source" value="own" checked><span>As in my photo</span></label>
+          <label><input type="radio" name="body_source" value="words"><span>Describe</span></label>
+          <label><input type="radio" name="body_source" value="photo"><span>From a photo</span></label>
+        </div>
+        <div data-body="words" hidden>
+          <input type="text" name="body_words" aria-label="Body in words" placeholder="For example: athletic, with toned arms">
+        </div>
+        <div data-body="photo" hidden>
+          <div class="drop" data-field="body_photo" data-cut="body_top_cut"
+               data-prompt="Drag a photo of the build you want here"></div>
+          <p class="hint">Shapes the new photo only, and must not show a face.</p>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Make</h2>
+        <label class="check"><input type="checkbox" name="kinds" value="swap" checked><span>Same photo, new clothes</span></label>
+        <label class="check"><input type="checkbox" name="kinds" value="new" checked><span>New photo</span></label>
+        <div class="segmented indent" role="radiogroup" aria-label="How much of you the new photo shows">
+          <label><input type="radio" name="framing" value="full" checked><span>Full body</span></label>
+          <label><input type="radio" name="framing" value="waist"><span>Waist up</span></label>
+          <label><input type="radio" name="framing" value="close"><span>Close-up</span></label>
+        </div>
+      </section>
+
+      <button type="submit" class="primary" id="generate">Generate</button>
+      <p class="hint" id="form-message" role="status"></p>
+    </form>
+
+    <section class="results" aria-label="Results">
+      <p class="empty" id="results-empty">Your pictures appear here. Each one takes a minute or two, and the first takes longer while the model loads.</p>
+      <div id="results"></div>
+    </section>
+  </main>
+
+  <main id="gallery" class="page" hidden>
+    <p class="empty" id="gallery-empty" hidden>Nothing here yet. Pictures you make are kept in this gallery.</p>
+    <p class="empty" id="gallery-stopped" hidden></p>
+    <div class="grid" id="gallery-grid"></div>
+  </main>
+
+  <dialog id="viewer">
+    <img alt="">
+    <div class="viewer-bar">
+      <p class="viewer-caption"></p>
+      <a class="button" download>Download</a>
+      <form method="dialog"><button class="button">Close</button></form>
+    </div>
+  </dialog>
+
+  <template id="drop-template">
+    <input type="file" accept="image/*" hidden>
+    <button type="button" class="drop-empty">
+      <span class="drop-prompt"></span>
+      <span class="drop-sub">or click to choose, or paste</span>
+    </button>
+    <div class="drop-filled" hidden>
+      <div class="thumb"><img alt=""><div class="cut-shade" hidden></div></div>
+      <div class="drop-side">
+        <span class="drop-name"></span>
+        <label class="cut" hidden>
+          <span>Cut off the top, to remove a face</span>
+          <input type="range" min="0" max="0.6" step="0.01" value="0">
+        </label>
+        <button type="button" class="link drop-clear">Remove</button>
+      </div>
+    </div>
+  </template>
+
+  <template id="tile-template">
+    <figure class="tile">
+      <button type="button" class="tile-picture"><img alt="" loading="lazy"></button>
+      <div class="tile-wait" hidden><span class="spinner"></span><span class="tile-status"></span></div>
+      <figcaption></figcaption>
+    </figure>
+  </template>
+</body>
+</html>

@@ -7,7 +7,18 @@ authors = [
 ]
 readme = "README.md"
 requires-python = ">=3.11"
-dependencies = []
+dependencies = [
+    "fastapi>=0.169.1",
+    "httpx2>=2.18.2",
+    "pillow>=13.0.0",
+    "platformdirs>=4.5.0",
+    "pydantic>=2.14.4",
+    "python-multipart>=0.0.37",
+    "uvicorn>=0.58.0",
+]
+
+[project.scripts]
+mitate = "mitate.cli:main"
 
 [dependency-groups]
 dev = [
@@ -40,6 +51,18 @@ name = "First-party imports are acyclic"
 type = "acyclic_siblings"
 ancestors = ["mitate"]
 
+[[tool.importlinter.contracts]]
+name = "Policy does not import effects or entry points"
+type = "forbidden"
+source_modules = ["mitate.edits", "mitate.photo", "mitate.workflow"]
+forbidden_modules = [
+    "mitate.cli",
+    "mitate.comfyui",
+    "mitate.gallery",
+    "mitate.tryon",
+    "mitate.web",
+]
+
 [tool.ruff]
 target-version = "py311"
 line-length = 88
@@ -67,9 +90,15 @@ lint.ignore = []
 
 exclude = ["tests/data", ".venv", "build", "dist"]
 
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["PLR2004"]  # magic values: an expected value is clearest inline
+
 [tool.ruff.lint.pydocstyle]
 convention = "google"  # or "numpy" or "pep257"
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["mitate"]
