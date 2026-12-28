@@ -1,16 +1,12 @@
 """Builds the ComfyUI graph that runs one edit on Qwen-Image-2.1."""
 
-from dataclasses import dataclass
 from typing import Any
 
+from pydantic import BaseModel
+
+from mitate import models
 from mitate.edits import Edit, Reference
 from mitate.photo import Photo
-
-DIFFUSION_MODEL = "qwen_image_2.1_int8_convrot.safetensors"
-TEXT_ENCODER = "qwen3vl_8b_int8_convrot.safetensors"
-VAE = "qwen_image_2.1_vae_bf16.safetensors"
-BACKGROUND_REMOVAL_MODEL = "birefnet.safetensors"
-FACE_DETECTION_MODEL = "mediapipe_face_fp32.safetensors"
 
 SAVE_NODE = "save"
 
@@ -20,8 +16,7 @@ _REFERENCE_RESOLUTION = 1024
 _PLAIN_BACKGROUND_RGB = 0xB0AEB0
 
 
-@dataclass(frozen=True)
-class Workflow:
+class Workflow(BaseModel, frozen=True):
     """A graph in ComfyUI's API format and the input files it loads.
 
     `images` maps each file name, relative to ComfyUI's input directory, to
@@ -44,7 +39,7 @@ def build_workflow(edit: Edit, *, seed: int, folder: str) -> Workflow:
     }
     graph: dict[str, Any] = {
         "diffusion_model": _node(
-            "UNETLoader", unet_name=DIFFUSION_MODEL, weight_dtype="default"
+            "UNETLoader", unet_name=models.DIFFUSION.name, weight_dtype="default"
         ),
         "cache": _node(
             "QwenImage21Cache",
@@ -53,9 +48,12 @@ def build_workflow(edit: Edit, *, seed: int, folder: str) -> Workflow:
             dtype="default",
         ),
         "text_encoder": _node(
-            "CLIPLoader", clip_name=TEXT_ENCODER, type="qwen_image", device="default"
+            "CLIPLoader",
+            clip_name=models.TEXT_ENCODER.name,
+            type="qwen_image",
+            device="default",
         ),
-        "vae": _node("VAELoader", vae_name=VAE),
+        "vae": _node("VAELoader", vae_name=models.VAE.name),
         "encode": _node("TextEncodeQwenImage21", **encode),
         "sample": _node(
             "KSampler",
@@ -92,7 +90,7 @@ def build_workflow(edit: Edit, *, seed: int, folder: str) -> Workflow:
             "EmptyLatentImage", width=width, height=height, batch_size=1
         )
         graph["sample"]["inputs"]["latent_image"] = ["canvas", 0]
-    return Workflow(graph, images)
+    return Workflow(graph=graph, images=images)
 
 
 def build_face_mask_workflow(photo: Photo, *, folder: str) -> Workflow:
@@ -104,7 +102,7 @@ def build_face_mask_workflow(photo: Photo, *, folder: str) -> Workflow:
     graph = {
         "load": _node("LoadImage", image=name),
         "face_model": _node(
-            "LoadMediaPipeFaceLandmarker", model_name=FACE_DETECTION_MODEL
+            "LoadMediaPipeFaceLandmarker", model_name=models.FACE_DETECTION.name
         ),
         "landmarks": _node(
             "MediaPipeFaceLandmarker",
@@ -123,7 +121,7 @@ def build_face_mask_workflow(photo: Photo, *, folder: str) -> Workflow:
             "SaveImage", images=["mask", 0], filename_prefix=f"{folder}/picture"
         ),
     }
-    return Workflow(graph, {name: photo.png})
+    return Workflow(graph=graph, images={name: photo.png})
 
 
 def _add_plain_background(
@@ -132,7 +130,9 @@ def _add_plain_background(
     """Adds nodes that paint a reference's background grey and names the last."""
     graph.setdefault(
         "background_model",
-        _node("LoadBackgroundRemovalModel", bg_removal_name=BACKGROUND_REMOVAL_MODEL),
+        _node(
+            "LoadBackgroundRemovalModel", bg_removal_name=models.BACKGROUND_REMOVAL.name
+        ),
     )
     graph[f"subject{number}"] = _node(
         "RemoveBackground",

@@ -1,9 +1,9 @@
 """Decodes pictures into upright, size-limited photos."""
 
 import io
-from dataclasses import dataclass
 
 from PIL import Image, ImageOps, UnidentifiedImageError
+from pydantic import BaseModel, Field
 
 # The engine resizes every reference to about one megapixel, so a larger
 # side only costs disk and memory.
@@ -16,17 +16,15 @@ class PhotoError(ValueError):
     """Raised when a picture cannot be read or cut as asked."""
 
 
-@dataclass(frozen=True)
-class Photo:
+class Photo(BaseModel, frozen=True):
     """A decoded picture, upright and encoded as PNG."""
 
-    png: bytes
+    png: bytes = Field(repr=False)
     width: int
     height: int
 
 
-@dataclass(frozen=True)
-class Box:
+class Box(BaseModel, frozen=True):
     """A rectangle of a photo, in pixels from its top-left corner."""
 
     left: int
@@ -73,10 +71,13 @@ def find_white_box(mask_png: bytes) -> Box | None:
     """Returns the box around the white area of a mask, or None if it has none."""
     with Image.open(io.BytesIO(mask_png)) as mask:
         bounds = mask.convert("L").point(lambda level: 255 * (level > _WHITE)).getbbox()
-    return None if bounds is None else Box(*bounds)
+    if bounds is None:
+        return None
+    left, top, right, bottom = bounds
+    return Box(left=left, top=top, right=right, bottom=bottom)
 
 
 def _encode(image: Image.Image) -> Photo:
     buffer = io.BytesIO()
     image.save(buffer, format="PNG")
-    return Photo(buffer.getvalue(), image.width, image.height)
+    return Photo(png=buffer.getvalue(), width=image.width, height=image.height)

@@ -1,13 +1,16 @@
-"""Decides the edits a try-on needs and words the instruction for each."""
+"""Decides the edits a fitting needs and words the instruction for each."""
 
-from dataclasses import dataclass
 from enum import StrEnum
+from typing import Self
+
+from pydantic import BaseModel, model_validator
+from pydantic_core import PydanticCustomError
 
 from mitate.photo import Box, Photo, crop_photo
 
 
 class Kind(StrEnum):
-    """The pictures a try-on can make."""
+    """The pictures a fitting can make."""
 
     SWAP = "swap"  # the person's own photo with only the clothes changed
     NEW = "new"  # a new photo of the person
@@ -21,8 +24,7 @@ class Framing(StrEnum):
     CLOSE = "close"
 
 
-@dataclass(frozen=True)
-class _Frame:
+class _Frame(BaseModel, frozen=True):
     shot: str
     crop: str
     canvas: tuple[int, int]
@@ -32,22 +34,23 @@ class _Frame:
 # multiples of 32 pixels.
 _FRAMES = {
     Framing.FULL: _Frame(
-        "full-body", "The photo shows the person from head to toe.", (832, 1248)
+        shot="full-body",
+        crop="The photo shows the person from head to toe.",
+        canvas=(832, 1248),
     ),
     Framing.WAIST: _Frame(
-        "waist-up",
-        "The camera is close: the photo is cropped at the waist, and the legs and "
-        "feet are not visible.",
-        (896, 1152),
+        shot="waist-up",
+        crop="The camera is close: the photo is cropped at the waist, and the legs "
+        "and feet are not visible.",
+        canvas=(896, 1152),
     ),
     Framing.CLOSE: _Frame(
-        "head-and-shoulders",
-        "The camera is close: the photo is cropped at the chest, and only the head "
-        "and shoulders are visible.",
-        (1024, 1024),
+        shot="head-and-shoulders",
+        crop="The camera is close: the photo is cropped at the chest, and only the "
+        "head and shoulders are visible.",
+        canvas=(1024, 1024),
     ),
 }
-
 
 # A square this many times the size of the face takes in the hair and the neck.
 _HEAD_TO_FACE = 2.2
@@ -58,42 +61,49 @@ _CHIN_TO_FACE = 0.15
 _MIN_BODY_TO_FACE = 2.0
 
 
-@dataclass(frozen=True, kw_only=True)
-class TryOn:
+class Fitting(BaseModel, frozen=True):
     """One request to dress a person in an outfit.
 
     The outfit is a photo, words, or both. An empty setting keeps the place in
-    the person's photo. A body photo shows the build to copy and must not
-    include a head, because a second face competes with the person's own.
+    the person's photo, and an empty expression keeps the person's own. A body
+    photo shows the build to copy and must not include a head, because a
+    second face competes with the person's own.
+
+    A fitting with no outfit, or with no kind of picture to make, is rejected
+    with a message meant for the person who asked.
     """
 
     person: Photo
     outfit_words: str = ""
     outfit_photo: Photo | None = None
     setting: str = ""
+    expression: str = ""
     body_words: str = ""
     body_photo: Photo | None = None
     kinds: frozenset[Kind] = frozenset(Kind)
     framing: Framing = Framing.FULL
 
-    def __post_init__(self) -> None:
-        """Raises ValueError when the request names no outfit or no picture."""
+    @model_validator(mode="after")
+    def _check_outfit_and_kinds(self) -> Self:
         if self.outfit_photo is None and not self.outfit_words.strip():
-            raise ValueError("Add an outfit: a photo, a description, or both.")
+            raise PydanticCustomError(
+                "missing_outfit", "Add an outfit: a photo, a description, or both."
+            )
         if not self.kinds:
-            raise ValueError("Choose at least one picture to make.")
+            raise PydanticCustomError(
+                "missing_kind", "Choose at least one picture to make."
+            )
+        return self
 
 
-@dataclass(frozen=True)
-class Reference:
+class Reference(BaseModel, frozen=True):
     """A photo the model sees, optionally with its background made plain."""
 
     photo: Photo
     plain_background: bool = False
 
 
-@dataclass(frozen=True)
-class Edit:
+class Edit(BaseModel, frozen=True):
     """One picture to make: the instruction, its references, and its canvas.
 
     A canvas of None keeps the size of the first reference.
@@ -105,12 +115,12 @@ class Edit:
     canvas: tuple[int, int] | None
 
 
-def needs_face(tryon: TryOn) -> bool:
-    """Returns whether planning `tryon` uses where the person's face is."""
-    return Kind.NEW in tryon.kinds and bool(_phrase(tryon.setting))
+def needs_face(fitting: Fitting) -> bool:
+    """Returns whether planning `fitting` uses where the person's face is."""
+    return Kind.NEW in fitting.kinds and bool(_phrase(fitting.setting))
 
 
-def plan_edits(tryon: TryOn, *, face: Box | None = None) -> tuple[Edit, ...]:
+def plan_edits(fitting: Fitting, *, face: Box | None = None) -> tuple[Edit, ...]:
     """Returns one edit per requested picture, the clothes swap first.
 
     `face` is the box around the face in the person's photo. It is used when
@@ -118,59 +128,69 @@ def plan_edits(tryon: TryOn, *, face: Box | None = None) -> tuple[Edit, ...]:
     less closely.
     """
     edits = []
-    if Kind.SWAP in tryon.kinds:
-        edits.append(_plan_swap(tryon))
-    if Kind.NEW in tryon.kinds:
-        edits.append(_plan_new(tryon, face))
+    if Kind.SWAP in fitting.kinds:
+        edits.append(_plan_swap(fitting))
+    if Kind.NEW in fitting.kinds:
+        edits.append(_plan_new(fitting, face))
     return tuple(edits)
 
 
-def _plan_swap(tryon: TryOn) -> Edit:
-    photos = [tryon.person]
-    if tryon.outfit_photo is not None:
-        photos.append(tryon.outfit_photo)
+def _plan_swap(fitting: Fitting) -> Edit:
+    photos = [fitting.person]
+    if fitting.outfit_photo is not None:
+        photos.append(fitting.outfit_photo)
     names = _image_names(len(photos))
     person = names[0]
-    outfit = names[1] if tryon.outfit_photo is not None else None
+    outfit = names[1] if fitting.outfit_photo is not None else None
 
     sentences = [
-        f"Replace the clothes of the person in {person} with {_clothes(tryon, outfit)}."
+        f"Replace the clothes of the person in {person} with "
+        f"{_clothes(fitting, outfit)}."
     ]
-    build = _phrase(tryon.body_words)
+    build = _phrase(fitting.body_words)
     if build:
         sentences.append(f"Change the person's build to: {build}.")
+    expression = _phrase(fitting.expression)
+    if expression:
+        sentences.append(f"Change the person's facial expression to: {expression}.")
+    kept = "face, hair, pose" if expression else "face, hair, expression, pose"
     sentences.append(
-        "Keep the person's face, hair, expression, pose, the background, the "
-        f"lighting and the colour grade of {person} unchanged."
+        f"Keep the person's {kept}, the background, the lighting and the colour "
+        f"grade of {person} unchanged."
     )
-    references = tuple(Reference(photo) for photo in photos)
-    return Edit(Kind.SWAP, " ".join(sentences), references, canvas=None)
+    return Edit(
+        kind=Kind.SWAP,
+        instruction=" ".join(sentences),
+        references=tuple(Reference(photo=photo) for photo in photos),
+        canvas=None,
+    )
 
 
-def _plan_new(tryon: TryOn, face: Box | None) -> Edit:
-    setting = _phrase(tryon.setting)
-    build = _phrase(tryon.body_words)
-    identity_photo = tryon.person
-    body_photo = tryon.body_photo
+def _plan_new(fitting: Fitting, face: Box | None) -> Edit:
+    setting = _phrase(fitting.setting)
+    build = _phrase(fitting.body_words)
+    identity_photo = fitting.person
+    body_photo = fitting.body_photo
     # Shown the whole photo, the model repaints its composition and backdrop
     # in place of a named setting, so it gets the head and the body apart.
     if setting and face is not None:
-        identity_photo = crop_photo(tryon.person, _head_box(tryon.person, face))
-        body_box = _body_box(tryon.person, face)
+        identity_photo = crop_photo(fitting.person, _head_box(fitting.person, face))
+        body_box = _body_box(fitting.person, face)
         if body_photo is None and not build and body_box is not None:
-            body_photo = crop_photo(tryon.person, body_box)
+            body_photo = crop_photo(fitting.person, body_box)
 
     # A named setting only holds when the model cannot see another one.
-    references = [Reference(identity_photo, plain_background=bool(setting))]
+    plain = bool(setting)
+    references = [Reference(photo=identity_photo, plain_background=plain)]
     if body_photo is not None:
-        references.append(Reference(body_photo, plain_background=bool(setting)))
-    if tryon.outfit_photo is not None:
-        references.append(Reference(tryon.outfit_photo))
+        references.append(Reference(photo=body_photo, plain_background=plain))
+    if fitting.outfit_photo is not None:
+        references.append(Reference(photo=fitting.outfit_photo))
     names = iter(_image_names(len(references)))
     person = next(names)
     body = next(names) if body_photo is not None else None
-    outfit = next(names) if tryon.outfit_photo is not None else None
-    frame = _FRAMES[tryon.framing]
+    outfit = next(names) if fitting.outfit_photo is not None else None
+    frame = _FRAMES[fitting.framing]
 
     sentences = [
         f"Create a new {frame.shot} photograph of the person in {person}.",
@@ -186,16 +206,22 @@ def _plan_new(tryon: TryOn, face: Box | None) -> Edit:
     if build:
         sentences.append(f"The person's build: {build}.")
     sentences.append(
-        f"The person wears and carries only {_clothes(tryon, outfit)}, with "
+        f"The person wears and carries only {_clothes(fitting, outfit)}, with "
         "nothing layered under or over it."
     )
-    sentences.append(_setting_sentence(setting, person, tryon.framing))
+    sentences.append(_setting_sentence(setting, person, fitting.framing))
+    expression = _phrase(fitting.expression) or "relaxed and natural"
     sentences.append(
-        "The person's head is upright, looking at the camera with a relaxed, "
-        "natural expression. The person has natural adult proportions. "
-        "Realistic candid photo, natural skin texture."
+        "The person's head is upright, looking at the camera. The person's "
+        f"facial expression: {expression}. The person has natural adult "
+        "proportions. Realistic candid photo, natural skin texture."
     )
-    return Edit(Kind.NEW, " ".join(sentences), tuple(references), frame.canvas)
+    return Edit(
+        kind=Kind.NEW,
+        instruction=" ".join(sentences),
+        references=tuple(references),
+        canvas=frame.canvas,
+    )
 
 
 def _head_box(person: Photo, face: Box) -> Box:
@@ -204,10 +230,10 @@ def _head_box(person: Photo, face: Box) -> Box:
     center_x = (face.left + face.right) // 2
     center_y = (face.top + face.bottom) // 2
     return Box(
-        max(0, center_x - reach),
-        max(0, center_y - reach),
-        min(person.width, center_x + reach),
-        min(person.height, center_y + reach),
+        left=max(0, center_x - reach),
+        top=max(0, center_y - reach),
+        right=min(person.width, center_x + reach),
+        bottom=min(person.height, center_y + reach),
     )
 
 
@@ -216,7 +242,7 @@ def _body_box(person: Photo, face: Box) -> Box | None:
     top = face.bottom + round(_CHIN_TO_FACE * face.height)
     if person.height - top < _MIN_BODY_TO_FACE * face.height:
         return None
-    return Box(0, top, person.width, person.height)
+    return Box(left=0, top=top, right=person.width, bottom=person.height)
 
 
 def _setting_sentence(setting: str, person: str, framing: Framing) -> str:
@@ -233,8 +259,8 @@ def _setting_sentence(setting: str, person: str, framing: Framing) -> str:
     return f"The setting is the same place as in {person}."
 
 
-def _clothes(tryon: TryOn, outfit: str | None) -> str:
-    words = _phrase(tryon.outfit_words)
+def _clothes(fitting: Fitting, outfit: str | None) -> str:
+    words = _phrase(fitting.outfit_words)
     if outfit is None:
         return words
     shown = f"the outfit shown in {outfit}"

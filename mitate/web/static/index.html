@@ -3,22 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light dark">
   <title>mitate</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='16' fill='%23a8456a'/%3E%3Ctext x='16' y='22' font-family='sans-serif' font-size='18' font-weight='700' text-anchor='middle' fill='white'%3Em%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="style.css">
+  <script>document.documentElement.dataset.theme = localStorage.getItem("theme") ?? "";</script>
   <script type="module" src="app.js"></script>
 </head>
 <body>
   <header class="top">
     <h1 class="logo">mitate <span lang="ja">見立て</span></h1>
     <nav class="tabs" aria-label="Pages">
-      <a href="#tryon" data-page="tryon">Try on</a>
+      <a href="#fitting" data-page="fitting">Fitting room</a>
       <a href="#gallery" data-page="gallery">Gallery</a>
     </nav>
+    <button type="button" class="icon-button" id="theme"></button>
   </header>
 
-  <main id="tryon" class="page workbench">
+  <main id="fitting" class="page workbench">
     <form id="form" class="inputs" novalidate>
       <section class="card">
         <h2>You</h2>
@@ -37,6 +38,16 @@
         <h2>Where <span class="optional">optional</span></h2>
         <input type="text" name="setting" aria-label="Where" placeholder="Same place as your photo">
         <p class="hint">Sets the place of the new photo.</p>
+      </section>
+
+      <section class="card">
+        <h2>Expression <span class="optional">optional</span></h2>
+        <input type="text" name="expression" aria-label="Expression" list="expressions" placeholder="For example: a big smile">
+        <datalist id="expressions">
+          <option value="a big, warm smile showing teeth">
+          <option value="laughing out loud, eyes crinkled">
+          <option value="a silly face: tongue sticking out and one eye winking">
+        </datalist>
       </section>
 
       <section class="card">
@@ -65,6 +76,8 @@
           <label><input type="radio" name="framing" value="waist"><span>Waist up</span></label>
           <label><input type="radio" name="framing" value="close"><span>Close-up</span></label>
         </div>
+        <input type="text" name="folder" aria-label="Folder" list="folders" placeholder="Folder to save in, for example: autumn">
+        <datalist id="folders"></datalist>
       </section>
 
       <button type="submit" class="primary" id="generate">Generate</button>
@@ -78,6 +91,7 @@
   </main>
 
   <main id="gallery" class="page" hidden>
+    <div class="folders" id="gallery-folders" role="group" aria-label="Folders" hidden></div>
     <p class="empty" id="gallery-empty" hidden>Nothing here yet. Pictures you make are kept in this gallery.</p>
     <p class="empty" id="gallery-stopped" hidden></p>
     <div class="grid" id="gallery-grid"></div>
@@ -87,9 +101,20 @@
     <img alt="">
     <div class="viewer-bar">
       <p class="viewer-caption"></p>
+      <button type="button" class="button danger" id="viewer-delete">Delete</button>
       <a class="button" download>Download</a>
       <form method="dialog"><button class="button">Close</button></form>
     </div>
+  </dialog>
+
+  <dialog id="confirm">
+    <form method="dialog" class="confirm">
+      <p>Delete this picture? It cannot be brought back.</p>
+      <div class="confirm-buttons">
+        <button class="button" value="cancel">Keep</button>
+        <button class="button danger" value="delete">Delete</button>
+      </div>
+    </form>
   </dialog>
 
   <template id="drop-template">
@@ -114,6 +139,7 @@
   <template id="tile-template">
     <figure class="tile">
       <button type="button" class="tile-picture"><img alt="" loading="lazy"></button>
+      <button type="button" class="tile-delete" aria-label="Delete this picture" title="Delete" hidden>×</button>
       <div class="tile-wait" hidden><span class="spinner"></span><span class="tile-status"></span></div>
       <figcaption></figcaption>
     </figure>

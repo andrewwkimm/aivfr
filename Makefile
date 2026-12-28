@@ -21,6 +21,8 @@ setup:
 	@if [ -f bootstrap.py ]; then uv run python bootstrap.py; fi
 	uv sync
 	uv run pre-commit install --install-hooks
+	uv tool install --editable .
+	uv run mitate setup
 
 test:
 	uv run pytest --cov

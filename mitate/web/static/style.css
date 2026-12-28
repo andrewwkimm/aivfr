@@ -1,33 +1,29 @@
+/* Each colour is a light and a dark value; the scheme follows the system
+   until the theme button sets data-theme. */
 :root {
-  --bg: #faf6f4;
-  --surface: #ffffff;
-  --sunken: #f3ecea;
-  --text: #2b2327;
-  --muted: #7c6f75;
-  --line: #e7dcdd;
-  --accent: #a8456a;
-  --accent-ink: #ffffff;
-  --danger: #b3261e;
-  --shade: rgb(43 35 39 / 55%);
+  color-scheme: light dark;
+  --bg: light-dark(#faf6f4, #171315);
+  --surface: light-dark(#ffffff, #221c1f);
+  --sunken: light-dark(#f3ecea, #2c2529);
+  --text: light-dark(#2b2327, #f3ebee);
+  --muted: light-dark(#7c6f75, #a99ba1);
+  --line: light-dark(#e7dcdd, #382f33);
+  --accent: light-dark(#a8456a, #e58fae);
+  --accent-ink: light-dark(#ffffff, #2a121c);
+  --danger: light-dark(#b3261e, #f2b8b5);
+  --shade: light-dark(rgb(43 35 39 / 55%), rgb(0 0 0 / 60%));
   --radius: 14px;
   font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
   font-size: 15px;
   line-height: 1.45;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #171315;
-    --surface: #221c1f;
-    --sunken: #2c2529;
-    --text: #f3ebee;
-    --muted: #a99ba1;
-    --line: #382f33;
-    --accent: #e58fae;
-    --accent-ink: #2a121c;
-    --danger: #f2b8b5;
-    --shade: rgb(0 0 0 / 60%);
-  }
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
 }
 
 * {
@@ -87,6 +83,18 @@ body {
   background: var(--surface);
   color: var(--text);
   font-weight: 600;
+}
+
+.icon-button {
+  width: 2.2rem;
+  height: 2.2rem;
+  border: 0;
+  border-radius: 50%;
+  background: var(--sunken);
+  color: var(--text);
+  font-size: 1.05rem;
+  line-height: 1;
+  cursor: pointer;
 }
 
 .page {
@@ -352,6 +360,10 @@ textarea::placeholder {
   color: var(--text);
 }
 
+.button.danger {
+  color: var(--danger);
+}
+
 .empty {
   margin: 3rem auto;
   max-width: 24rem;
@@ -371,6 +383,12 @@ textarea::placeholder {
   color: var(--danger);
 }
 
+.job-bar {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 0.4rem;
+}
+
 .job-tiles {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
@@ -383,8 +401,49 @@ textarea::placeholder {
   gap: 0.9rem;
 }
 
+.folders {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 1rem;
+}
+
+.folders button {
+  padding: 0.3rem 0.85rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+
+.folders button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
 .tile {
+  position: relative;
   margin: 0;
+}
+
+.tile-delete {
+  position: absolute;
+  top: 0.4rem;
+  right: 0.4rem;
+  width: 1.8rem;
+  height: 1.8rem;
+  border: 0;
+  border-radius: 50%;
+  background: var(--shade);
+  color: #ffffff;
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
 }
 
 .tile-picture {
@@ -479,6 +538,24 @@ dialog img {
   align-items: center;
   gap: 0.6rem;
   padding: 0.6rem 0.8rem;
+}
+
+.confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  max-width: 22rem;
+  padding: 1.2rem;
+}
+
+.confirm p {
+  margin: 0;
+}
+
+.confirm-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.6rem;
 }
 
 .viewer-caption {

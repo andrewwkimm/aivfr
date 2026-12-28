@@ -8,6 +8,7 @@ authors = [
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
+    "cyclopts>=5.10.0",
     "fastapi>=0.169.1",
     "httpx2>=2.18.2",
     "pillow>=13.0.0",
@@ -54,12 +55,18 @@ ancestors = ["mitate"]
 [[tool.importlinter.contracts]]
 name = "Policy does not import effects or entry points"
 type = "forbidden"
-source_modules = ["mitate.edits", "mitate.photo", "mitate.workflow"]
+source_modules = [
+    "mitate.edits",
+    "mitate.models",
+    "mitate.photo",
+    "mitate.workflow",
+]
 forbidden_modules = [
     "mitate.cli",
     "mitate.comfyui",
     "mitate.gallery",
-    "mitate.tryon",
+    "mitate.install",
+    "mitate.studio",
     "mitate.web",
 ]
 

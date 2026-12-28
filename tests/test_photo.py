@@ -86,7 +86,9 @@ def test_crop_photo_keeps_the_part_inside_the_box() -> None:
     buffer = io.BytesIO()
     image.save(buffer, format="PNG")
 
-    photo = crop_photo(parse_photo(buffer.getvalue()), Box(10, 20, 30, 60))
+    photo = crop_photo(
+        parse_photo(buffer.getvalue()), Box(left=10, top=20, right=30, bottom=60)
+    )
 
     assert (photo.width, photo.height) == (20, 40)
     with Image.open(io.BytesIO(photo.png)) as cropped:
@@ -99,13 +101,13 @@ def test_find_white_box_surrounds_the_white_area(
 ) -> None:
     """A mask with one white rectangle gives that rectangle."""
     assert find_white_box(encode_mask(100, 200, (30, 40, 60, 90))) == Box(
-        30, 40, 60, 90
+        left=30, top=40, right=60, bottom=90
     )
 
 
 def test_box_measures_its_sides() -> None:
     """A box from (30, 40) to (60, 90) is 30 wide and 50 high."""
-    box = Box(30, 40, 60, 90)
+    box = Box(left=30, top=40, right=60, bottom=90)
 
     assert (box.width, box.height) == (30, 50)
 
@@ -118,7 +120,9 @@ def test_find_white_box_ignores_dark_grey() -> None:
     buffer = io.BytesIO()
     mask.save(buffer, format="PNG")
 
-    assert find_white_box(buffer.getvalue()) == Box(30, 40, 60, 90)
+    assert find_white_box(buffer.getvalue()) == Box(
+        left=30, top=40, right=60, bottom=90
+    )
 
 
 def test_find_white_box_of_a_black_mask_is_none(

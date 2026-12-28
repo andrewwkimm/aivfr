@@ -1,15 +1,42 @@
 const KIND_LABELS = { swap: "Same photo, new clothes", new: "New photo" };
 const POLL_MILLISECONDS = 1000;
 const STOPPED_MESSAGE = "mitate has stopped. Start it again with: mitate web";
+const ENDED_STATUSES = new Set(["done", "failed", "cancelled"]);
 
 const form = document.querySelector("#form");
 const formMessage = document.querySelector("#form-message");
 const generateButton = document.querySelector("#generate");
 const results = document.querySelector("#results");
 const viewer = document.querySelector("#viewer");
+const confirmDialog = document.querySelector("#confirm");
+const themeButton = document.querySelector("#theme");
 
 const drops = new Map();
 let pointedDrop = null;
+let viewedPicture = null;
+// null shows the pictures of every folder; "" shows those in no folder.
+let galleryFolder = null;
+
+function isDark() {
+  const chosen = document.documentElement.dataset.theme;
+  if (chosen) return chosen === "dark";
+  return matchMedia("(prefers-color-scheme: dark)").matches;
+}
+
+function showThemeButton() {
+  const label = isDark() ? "Switch to light mode" : "Switch to dark mode";
+  themeButton.textContent = isDark() ? "☀" : "☾";
+  themeButton.title = label;
+  themeButton.setAttribute("aria-label", label);
+}
+
+themeButton.addEventListener("click", () => {
+  const theme = isDark() ? "light" : "dark";
+  document.documentElement.dataset.theme = theme;
+  localStorage.setItem("theme", theme);
+  showThemeButton();
+});
+showThemeButton();
 
 for (const zone of document.querySelectorAll(".drop")) {
   drops.set(zone.dataset.field, setUpDrop(zone));
@@ -129,6 +156,7 @@ function readForm() {
     data.append("outfit_top_cut", outfit.cut);
   }
   data.append("setting", form.elements.setting.value);
+  data.append("expression", form.elements.expression.value);
   const bodySource = form.elements.body_source.value;
   const body = drops.get("body_photo");
   if (bodySource === "words") {
@@ -139,6 +167,7 @@ function readForm() {
   }
   for (const kind of kinds) data.append("kinds", kind);
   data.append("framing", form.elements.framing.value);
+  data.append("folder", form.elements.folder.value);
   return { data };
 }
 
@@ -152,7 +181,7 @@ form.addEventListener("submit", async (event) => {
   showFormMessage("");
   generateButton.disabled = true;
   try {
-    const response = await fetch("/api/tryons", { method: "POST", body: data });
+    const response = await fetch("/api/fittings", { method: "POST", body: data });
     const reply = await response.json();
     if (response.ok) {
       followJob(reply);
@@ -171,12 +200,19 @@ async function followJob(firstState) {
   document.querySelector("#results-empty").hidden = true;
   const group = document.createElement("div");
   group.className = "job";
+  const bar = document.createElement("div");
+  bar.className = "job-bar";
+  const cancelButton = document.createElement("button");
+  cancelButton.type = "button";
+  cancelButton.className = "link";
+  cancelButton.textContent = "Cancel";
+  bar.append(cancelButton);
   const error = document.createElement("p");
   error.className = "job-error";
   error.hidden = true;
   const tiles = document.createElement("div");
   tiles.className = "job-tiles";
-  group.append(error, tiles);
+  group.append(bar, error, tiles);
   results.prepend(group);
 
   const tileByIndex = firstState.kinds.map((kind) => {
@@ -188,6 +224,12 @@ async function followJob(firstState) {
     return tile;
   });
 
+  cancelButton.addEventListener("click", () => {
+    cancelButton.disabled = true;
+    // The next poll shows the outcome, or that mitate has stopped.
+    fetch(`/api/fittings/${firstState.id}`, { method: "DELETE" }).catch(() => {});
+  });
+
   let job = firstState;
   let shownCount = 0;
   let pictureStarted = null;
@@ -197,18 +239,27 @@ async function followJob(firstState) {
       pictureStarted = Date.now();
     }
     if (job.status === "running" && pictureStarted === null) pictureStarted = Date.now();
-    tileByIndex.slice(shownCount).forEach((tile, position) => {
+    const waiting = tileByIndex.slice(shownCount);
+    waiting.forEach((tile, position) => {
       showWaiting(tile, waitingState(job.status, position, pictureStarted));
     });
     if (job.status === "failed") {
       error.textContent = job.error;
       error.hidden = false;
     }
-    if (job.status === "done" || job.status === "failed") return;
+    if (job.status === "cancelled") {
+      for (const tile of waiting) tile.remove();
+    }
+    if (ENDED_STATUSES.has(job.status)) {
+      bar.remove();
+      tidyResults();
+      loadPictures();
+      return;
+    }
 
     await new Promise((resolve) => setTimeout(resolve, POLL_MILLISECONDS));
     try {
-      const response = await fetch(`/api/tryons/${job.id}`);
+      const response = await fetch(`/api/fittings/${job.id}`);
       if (!response.ok) throw new Error(`Status ${response.status}`);
       job = await response.json();
     } catch {
@@ -232,6 +283,16 @@ function showWaiting(tile, state) {
   wait.querySelector(".tile-status").textContent = state.text;
 }
 
+// Removes the groups that deleting or cancelling left without a tile.
+function tidyResults() {
+  for (const group of results.querySelectorAll(".job")) {
+    if (group.querySelector(".tile") === null && group.querySelector(".job-error").hidden) {
+      group.remove();
+    }
+  }
+  document.querySelector("#results-empty").hidden = results.childElementCount > 0;
+}
+
 function newTile() {
   return document.querySelector("#tile-template").content.firstElementChild.cloneNode(true);
 }
@@ -239,10 +300,14 @@ function newTile() {
 function fillTile(tile, picture) {
   const button = tile.querySelector(".tile-picture");
   const image = button.querySelector("img");
+  const deleteButton = tile.querySelector(".tile-delete");
+  tile.dataset.url = picture.url;
   image.src = picture.url;
   image.alt = describe(picture);
   button.hidden = false;
   button.addEventListener("click", () => openViewer(picture));
+  deleteButton.hidden = false;
+  deleteButton.addEventListener("click", () => deletePicture(picture));
   tile.querySelector(".tile-wait").hidden = true;
   tile.querySelector("figcaption").textContent = describe(picture);
 }
@@ -257,8 +322,9 @@ function describe(picture) {
 
 function openViewer(picture) {
   const made = new Date(picture.created).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
-  const parts = [describe(picture), picture.setting, made].filter(Boolean);
+  const parts = [describe(picture), picture.setting, picture.expression, picture.folder, made].filter(Boolean);
   const image = viewer.querySelector("img");
+  viewedPicture = picture;
   image.src = picture.url;
   image.alt = describe(picture);
   viewer.querySelector(".viewer-caption").textContent = parts.join(" · ");
@@ -270,31 +336,106 @@ viewer.addEventListener("click", (event) => {
   if (event.target === viewer) viewer.close();
 });
 
-async function showGallery() {
-  const grid = document.querySelector("#gallery-grid");
-  const empty = document.querySelector("#gallery-empty");
+document.querySelector("#viewer-delete").addEventListener("click", () => deletePicture(viewedPicture));
+
+function confirmDelete() {
+  return new Promise((resolve) => {
+    confirmDialog.addEventListener("close", () => resolve(confirmDialog.returnValue === "delete"), { once: true });
+    confirmDialog.returnValue = "";
+    confirmDialog.showModal();
+  });
+}
+
+async function deletePicture(picture) {
+  if (!(await confirmDelete())) return;
+  try {
+    const response = await fetch(picture.url, { method: "DELETE" });
+    if (!response.ok) throw new Error(`Status ${response.status}`);
+  } catch {
+    viewer.close();
+    showStopped();
+    return;
+  }
+  viewer.close();
+  for (const tile of document.querySelectorAll(".tile")) {
+    if (tile.dataset.url === picture.url) tile.remove();
+  }
+  tidyResults();
+  if (!document.querySelector("#gallery").hidden) showGallery();
+}
+
+function showStopped() {
+  showFormMessage(STOPPED_MESSAGE, true);
   const stopped = document.querySelector("#gallery-stopped");
+  stopped.textContent = STOPPED_MESSAGE;
+  stopped.hidden = false;
+}
+
+// Returns every saved picture, or null when mitate cannot be reached, and
+// offers the folders in use as choices for the next fitting.
+async function loadPictures() {
   let pictures;
   try {
     const response = await fetch("/api/pictures");
     if (!response.ok) throw new Error(`Status ${response.status}`);
     pictures = await response.json();
   } catch {
-    stopped.textContent = STOPPED_MESSAGE;
-    stopped.hidden = false;
+    return null;
+  }
+  document.querySelector("#folders").replaceChildren(...folderNames(pictures).map((name) => {
+    const option = document.createElement("option");
+    option.value = name;
+    return option;
+  }));
+  return pictures;
+}
+
+function folderNames(pictures) {
+  const names = new Set(pictures.map((picture) => picture.folder).filter(Boolean));
+  return [...names].sort((a, b) => a.localeCompare(b));
+}
+
+async function showGallery() {
+  const grid = document.querySelector("#gallery-grid");
+  const empty = document.querySelector("#gallery-empty");
+  const pictures = await loadPictures();
+  if (pictures === null) {
+    showStopped();
     return;
   }
-  stopped.hidden = true;
-  empty.hidden = pictures.length > 0;
-  grid.replaceChildren(...pictures.map((picture) => {
+  document.querySelector("#gallery-stopped").hidden = true;
+  const names = folderNames(pictures);
+  if (galleryFolder && !names.includes(galleryFolder)) galleryFolder = null;
+  showFolderChoices(names, pictures);
+  const shown = pictures.filter((picture) => galleryFolder === null || picture.folder === galleryFolder);
+  empty.hidden = shown.length > 0;
+  grid.replaceChildren(...shown.map((picture) => {
     const tile = newTile();
     fillTile(tile, picture);
     return tile;
   }));
 }
 
+function showFolderChoices(names, pictures) {
+  const bar = document.querySelector("#gallery-folders");
+  bar.hidden = names.length === 0;
+  const choices = [[null, "All"], ...names.map((name) => [name, name]), ["", "No folder"]];
+  bar.replaceChildren(...choices.map(([folder, label]) => {
+    const count = pictures.filter((picture) => folder === null || picture.folder === folder).length;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = `${label} (${count})`;
+    button.setAttribute("aria-pressed", String(folder === galleryFolder));
+    button.addEventListener("click", () => {
+      galleryFolder = folder;
+      showGallery();
+    });
+    return button;
+  }));
+}
+
 function showPage() {
-  const name = location.hash === "#gallery" ? "gallery" : "tryon";
+  const name = location.hash === "#gallery" ? "gallery" : "fitting";
   for (const page of document.querySelectorAll(".page")) {
     page.hidden = page.id !== name;
   }
@@ -310,3 +451,4 @@ function showPage() {
 
 window.addEventListener("hashchange", showPage);
 showPage();
+loadPictures();

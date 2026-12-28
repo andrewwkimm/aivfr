@@ -55,6 +55,7 @@ class FakeServer:
         self.result = result
         self.pending_polls = pending_polls
         self.inputs_when_queued: dict[str, bytes] = {}
+        self.interruptions = 0
 
     def __call__(self, request: httpx2.Request) -> httpx2.Response:
         """Answers one request."""
@@ -69,6 +70,9 @@ class FakeServer:
                 output.parent.mkdir(parents=True)
                 output.write_bytes(b"rendered")
             return httpx2.Response(200, json={"prompt_id": "p1", "number": 1})
+        if request.method == "POST" and request.url.path == "/interrupt":
+            self.interruptions += 1
+            return httpx2.Response(200)
         if request.url.path == "/history/p1":
             if self.pending_polls > 0:
                 self.pending_polls -= 1
@@ -134,6 +138,35 @@ def test_render_reports_why_a_run_failed(
         comfyui.render(WORKFLOW)
 
     assert not (tmp_path / "input" / "job").exists()
+
+
+def test_render_reports_a_run_that_was_interrupted(
+    tmp_path: Path, connect: Callable[..., ComfyUI]
+) -> None:
+    """A run that ComfyUI records as interrupted raises and says it was stopped."""
+    interrupted = {
+        "status": {
+            "status_str": "error",
+            "completed": False,
+            "messages": [["execution_interrupted", {"prompt_id": "p1"}]],
+        },
+        "outputs": {},
+    }
+    comfyui = connect(FakeServer(tmp_path, interrupted))
+
+    with pytest.raises(ComfyUIError, match="was stopped"):
+        comfyui.render(WORKFLOW)
+
+
+def test_interrupt_asks_the_server_to_stop_its_run(
+    tmp_path: Path, connect: Callable[..., ComfyUI]
+) -> None:
+    """Interrupting sends the server one request to stop."""
+    server = FakeServer(tmp_path, SUCCESS)
+
+    connect(server).interrupt()
+
+    assert server.interruptions == 1
 
 
 def test_render_reports_a_refused_workflow(connect: Callable[..., ComfyUI]) -> None:

@@ -100,6 +100,13 @@ class ComfyUI:
                     with contextlib.suppress(FileNotFoundError):
                         shutil.rmtree(parent / folder)
 
+    def interrupt(self) -> None:
+        """Stops the workflow being rendered, whose render then fails.
+
+        With no workflow running this does nothing.
+        """
+        self._request("POST", "/interrupt")
+
     def close(self) -> None:
         """Stops the server and releases its connection; safe to repeat.
 
@@ -157,10 +164,10 @@ def start(install_dir: Path, log_path: Path) -> ComfyUI:
     Raises:
         ComfyUIError: ComfyUI is not installed there or did not come up.
     """
-    python = _python_path(install_dir)
+    python = python_path(install_dir)
     if not (install_dir / "main.py").is_file() or not python.is_file():
         raise ComfyUIError(
-            f"ComfyUI is not installed in {install_dir}. See the README for setup."
+            f"ComfyUI is not installed in {install_dir}. Run: mitate setup"
         )
     port = _free_port()
     log_path.parent.mkdir(parents=True, exist_ok=True)
@@ -176,16 +183,22 @@ def start(install_dir: Path, log_path: Path) -> ComfyUI:
     )
     comfyui = ComfyUI(process, client, install_dir)
     deadline = time.monotonic() + _STARTUP_TIMEOUT_SECONDS
-    while time.monotonic() < deadline and process.poll() is None:
-        with contextlib.suppress(httpx2.TransportError):
-            if client.get("/system_stats").is_success:
-                return comfyui
-        time.sleep(_POLL_SECONDS)
+    try:
+        while time.monotonic() < deadline and process.poll() is None:
+            with contextlib.suppress(httpx2.TransportError):
+                if client.get("/system_stats").is_success:
+                    return comfyui
+            time.sleep(_POLL_SECONDS)
+    # Ctrl+C during the wait must not leave the server running.
+    except BaseException:
+        comfyui.close()
+        raise
     comfyui.close()
     raise ComfyUIError(f"The image engine did not start. Details are in {log_path}.")
 
 
-def _python_path(install_dir: Path) -> Path:
+def python_path(install_dir: Path) -> Path:
+    """Returns where the Python of the ComfyUI in `install_dir` is."""
     if sys.platform == "win32":
         return install_dir / ".venv" / "Scripts" / "python.exe"
     return install_dir / ".venv" / "bin" / "python"
@@ -199,6 +212,8 @@ def _free_port() -> int:
 
 def _failure_message(status: _Status) -> str:
     for name, details in status.messages:
+        if name == "execution_interrupted":
+            return "The picture was stopped before it was finished."
         if name == "execution_error":
             reason = str(details.get("exception_message", "")).strip()
             return f"The image engine failed: {reason or 'no reason given'}"

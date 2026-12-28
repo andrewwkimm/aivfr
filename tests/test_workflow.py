@@ -4,13 +4,18 @@ from mitate.edits import Edit, Kind, Reference
 from mitate.photo import Photo
 from mitate.workflow import SAVE_NODE, build_face_mask_workflow, build_workflow
 
-PERSON = Photo(b"person", 600, 800)
-OUTFIT = Photo(b"outfit", 500, 700)
+PERSON = Photo(png=b"person", width=600, height=800)
+OUTFIT = Photo(png=b"outfit", width=500, height=700)
 
 
 def test_workflow_loads_each_reference_from_its_folder() -> None:
     """Two references become two input files that the encoder reads in order."""
-    edit = Edit(Kind.SWAP, "Swap.", (Reference(PERSON), Reference(OUTFIT)), None)
+    edit = Edit(
+        kind=Kind.SWAP,
+        instruction="Swap.",
+        references=(Reference(photo=PERSON), Reference(photo=OUTFIT)),
+        canvas=None,
+    )
 
     workflow = build_workflow(edit, seed=7, folder="job")
 
@@ -26,7 +31,12 @@ def test_workflow_loads_each_reference_from_its_folder() -> None:
 
 def test_workflow_carries_the_instruction_the_seed_and_the_save_folder() -> None:
     """The instruction, seed and folder reach the encoder, sampler and saver."""
-    edit = Edit(Kind.SWAP, "Swap the clothes.", (Reference(PERSON),), None)
+    edit = Edit(
+        kind=Kind.SWAP,
+        instruction="Swap the clothes.",
+        references=(Reference(photo=PERSON),),
+        canvas=None,
+    )
 
     workflow = build_workflow(edit, seed=7, folder="job")
 
@@ -37,7 +47,12 @@ def test_workflow_carries_the_instruction_the_seed_and_the_save_folder() -> None
 
 def test_workflow_without_a_canvas_keeps_the_size_of_the_first_reference() -> None:
     """An edit with no canvas samples on the latent the encoder derives."""
-    edit = Edit(Kind.SWAP, "Swap.", (Reference(PERSON),), None)
+    edit = Edit(
+        kind=Kind.SWAP,
+        instruction="Swap.",
+        references=(Reference(photo=PERSON),),
+        canvas=None,
+    )
 
     workflow = build_workflow(edit, seed=7, folder="job")
 
@@ -47,7 +62,12 @@ def test_workflow_without_a_canvas_keeps_the_size_of_the_first_reference() -> No
 
 def test_workflow_with_a_canvas_samples_on_an_empty_image_of_that_size() -> None:
     """An edit with an 832x1248 canvas samples on an empty latent of that size."""
-    edit = Edit(Kind.NEW, "New.", (Reference(PERSON),), (832, 1248))
+    edit = Edit(
+        kind=Kind.NEW,
+        instruction="New.",
+        references=(Reference(photo=PERSON),),
+        canvas=(832, 1248),
+    )
 
     workflow = build_workflow(edit, seed=7, folder="job")
 
@@ -58,8 +78,13 @@ def test_workflow_with_a_canvas_samples_on_an_empty_image_of_that_size() -> None
 
 def test_workflow_paints_a_plain_background_behind_a_marked_reference() -> None:
     """Only the marked reference is composited onto a backdrop of its own size."""
-    references = (Reference(PERSON, plain_background=True), Reference(OUTFIT))
-    edit = Edit(Kind.NEW, "New.", references, (832, 1248))
+    references = (
+        Reference(photo=PERSON, plain_background=True),
+        Reference(photo=OUTFIT),
+    )
+    edit = Edit(
+        kind=Kind.NEW, instruction="New.", references=references, canvas=(832, 1248)
+    )
 
     workflow = build_workflow(edit, seed=7, folder="job")
 
@@ -74,7 +99,12 @@ def test_workflow_paints_a_plain_background_behind_a_marked_reference() -> None:
 
 def test_workflow_loads_no_background_model_unless_a_reference_needs_it() -> None:
     """An edit with no marked reference has no background-removal nodes."""
-    edit = Edit(Kind.SWAP, "Swap.", (Reference(PERSON),), None)
+    edit = Edit(
+        kind=Kind.SWAP,
+        instruction="Swap.",
+        references=(Reference(photo=PERSON),),
+        canvas=None,
+    )
 
     workflow = build_workflow(edit, seed=7, folder="job")
 
